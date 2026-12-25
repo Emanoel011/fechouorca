@@ -67,6 +67,7 @@ header{grid-column:1/-1}
 <div class="sem-print">
 <button class="principal" id="zap">Enviar pelo WhatsApp</button>
 <button class="principal" id="pdf">Salvar em PDF</button>
+<button class="principal" id="novo" style="background:#fff">Novo orçamento</button>
 </div>
 </div>
 </main>
@@ -83,8 +84,14 @@ function numero(t){
 function novoItem(){
   const d = document.createElement('div');
   d.className = 'item';
-  d.innerHTML = '<input placeholder="Serviço" aria-label="Serviço"><input placeholder="Valor" aria-label="Valor" inputmode="decimal"><button type="button" aria-label="Remover item">×</button>';
+  d.innerHTML = '<input placeholder="Serviço" aria-label="Serviço"><input placeholder="0,00" aria-label="Valor" inputmode="numeric"><button type="button" aria-label="Remover item">×</button>';
   d.querySelector('button').onclick = () => { d.remove(); atualizar(); };
+  const valor = d.querySelectorAll('input')[1];
+  // os dígitos entram como centavos: 2580 vira 25,80
+  valor.oninput = () => {
+    const n = Number(valor.value.replace(/\D/g,'').slice(0,11));
+    valor.value = n ? (n/100).toLocaleString('pt-BR',{minimumFractionDigits:2}) : '';
+  };
   $('itens').append(d);
 }
 function fone(t){
@@ -140,6 +147,13 @@ $('zap').onclick = () => {
   location.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
 };
 $('pdf').onclick = () => window.print();
+$('novo').onclick = () => {
+  if (!confirm('Apagar o cliente e os itens?')) return;
+  $('cliente').value = '';
+  $('itens').textContent = '';
+  novoItem();
+  atualizar();
+};
 novoItem();
 atualizar();
 </script>
