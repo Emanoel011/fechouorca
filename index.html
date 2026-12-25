@@ -17,7 +17,7 @@ main{max-width:520px;margin:auto;padding:16px}
 h1{font-size:2rem;margin:8px 0 0}
 section{background:var(--papel);padding:16px;margin-top:16px;border-top:6px solid var(--tinta)}
 label{display:block;margin-top:10px;font-weight:600}
-input,select{width:100%;padding:10px;font:inherit;color:inherit;border:0;border-bottom:2px solid #9aabd6;background:#f5f7fd}
+input,select,textarea{width:100%;padding:10px;font:inherit;color:inherit;border:0;border-bottom:2px solid #9aabd6;background:#f5f7fd}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 100px 44px;gap:6px;margin-top:8px}
 .dsc{display:none}
 .por-item .dsc{display:block}
@@ -45,7 +45,28 @@ main{max-width:1000px;padding:32px;display:grid;grid-template-columns:1.2fr 1fr;
 header{grid-column:1/-1}
 .lado{position:sticky;top:16px}
 }
-@media print{body{background:#fff}.sem-print{display:none}}
+textarea{resize:vertical}
+#extra{white-space:pre-line;overflow-wrap:anywhere;margin-top:10px}
+.so-pdf{display:none}
+@page{size:A4;margin:14mm}
+@media print{
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#fff;font-size:12pt}
+.sem-print{display:none}
+main{max-width:none;padding:0}
+section{margin:0;padding:0;border:0}
+.titulo{background:var(--tinta);color:#fff;border:0;border-bottom:6px solid var(--marca);padding:18px;font-size:24pt;align-items:center;margin-bottom:18px}
+.titulo span+span{font-size:12pt}
+.empresa{font-size:16pt}
+.cab{background:var(--tinta);color:#fff;border:0;margin-top:20px}
+.linha{padding:9px 12px;break-inside:avoid}
+.linha:nth-child(even){background:#f5f7fd}
+.linha.cab{background:var(--tinta)}
+#total{background:var(--marca);padding:12px;font-size:20pt;break-inside:avoid}
+#pagar{padding:10px 12px}
+.so-pdf{display:block;width:60%;margin:64px auto 0;border-top:1px solid var(--tinta);text-align:center;padding-top:4px;break-inside:avoid}
+footer{text-align:center;margin-top:28px}
+}
 </style>
 </head>
 <body>
@@ -66,6 +87,8 @@ header{grid-column:1/-1}
 <input id="desconto" inputmode="decimal" placeholder="Ex.: 10">
 </div>
 <label>Sua chave Pix (opcional)<input id="pix"></label>
+<label>Válido por quantos dias? (opcional)<input id="validade" inputmode="numeric" placeholder="Ex.: 7"></label>
+<label>Observações (opcional)<textarea id="obs" rows="3" placeholder="Ex.: 50% na entrada. Prazo de 3 dias."></textarea></label>
 </section>
 
 <div class="lado">
@@ -73,6 +96,8 @@ header{grid-column:1/-1}
 <div id="previa"></div>
 <div id="total"></div>
 <div id="pagar"></div>
+<div id="extra"></div>
+<div class="so-pdf">Assinatura do cliente</div>
 <footer>Feito no FechouOrça</footer>
 </section>
 
@@ -128,7 +153,10 @@ function dados(){
   const rotulo = porcento ? 'Desconto (' + Math.min(d,100).toLocaleString('pt-BR') + '%)' : 'Desconto';
   return {itens, sub: real(sub/100), desc, rotulo, valorDesc: '- ' + real(desc/100), total: real((sub - desc)/100),
     nome: $('nome').value, fone: fone($('fone').value), cliente: $('cliente').value,
-    pix: $('pix').value, data: new Date().toLocaleDateString('pt-BR')};
+    pix: $('pix').value,
+    extra: [parseInt($('validade').value) > 0 && 'Válido por ' + parseInt($('validade').value) + ' dia(s).',
+      $('obs').value.trim() && 'Observações: ' + $('obs').value.trim()].filter(Boolean).join('\n'),
+    data: new Date().toLocaleDateString('pt-BR')};
 }
 function linha(pai, classe, ...partes){
   const d = document.createElement('div');
@@ -152,6 +180,7 @@ function atualizar(){
   }
   $('total').textContent = 'Total: ' + o.total;
   $('pagar').textContent = o.pix ? 'Chave Pix: ' + o.pix : '';
+  $('extra').textContent = o.extra;
   try { localStorage.setItem('eu', JSON.stringify([$('nome').value,$('fone').value,$('pix').value])); } catch(e){}
 }
 try {
@@ -183,15 +212,24 @@ $('zap').onclick = () => {
     o.desc && o.rotulo + ': ' + o.valorDesc,
     '\n*TOTAL: ' + o.total + '*',
     o.pix && '\nChave Pix: ' + o.pix,
+    o.extra && '\n' + o.extra,
     '\n_Feito grátis em ' + location.origin + '_'
   ].filter(Boolean).join('\n');
   location.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
 };
-$('pdf').onclick = () => window.print();
+$('pdf').onclick = () => {
+  // o título da página vira o nome sugerido do arquivo
+  const antes = document.title;
+  document.title = ['Orçamento', $('cliente').value, dados().data.replace(/\//g,'-')].filter(Boolean).join(' - ');
+  window.addEventListener('afterprint', () => document.title = antes, {once:true});
+  window.print();
+};
 $('novo').onclick = () => {
   if (!confirm('Apagar o cliente e os itens?')) return;
   $('cliente').value = '';
   $('desconto').value = '';
+  $('validade').value = '';
+  $('obs').value = '';
   $('itens').textContent = '';
   novoItem();
   atualizar();
