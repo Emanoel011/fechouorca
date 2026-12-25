@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FechouOrça: orçamento grátis pelo celular</title>
+<meta property="og:title" content="FechouOrça: faça um orçamento em 1 minuto">
+<meta property="og:description" content="Grátis, sem cadastro, direto do celular.">
+<style>
+:root{color-scheme:light;--tinta:#17307a;--papel:#fff;--fundo:#dfe6f5;--marca:#ffd84d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--tinta);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:2rem;margin:8px 0 0}
+section{background:var(--papel);padding:16px;margin-top:16px;border-top:6px solid var(--tinta)}
+label{display:block;margin-top:10px;font-weight:600}
+input{width:100%;padding:10px;font:inherit;color:inherit;border:0;border-bottom:2px solid #9aabd6;background:#f5f7fd}
+.item{display:grid;grid-template-columns:1fr 100px 40px;gap:6px;margin-top:8px}
+button{font:inherit;font-weight:700;padding:12px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
+.principal{width:100%;margin-top:10px;background:var(--marca)}
+#previa{white-space:pre-wrap;overflow-wrap:anywhere}
+#total{font-size:1.6rem;font-weight:800;text-align:right}
+footer{font-size:.85rem;margin-top:12px}
+@media print{body{background:#fff}.sem-print{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header class="sem-print"><h1>FechouOrça</h1>Seu orçamento pronto em 1 minuto.</header>
+
+<section class="sem-print">
+<label>Seu nome ou negócio<input id="nome"></label>
+<label>Seu telefone<input id="fone" type="tel"></label>
+<label>Nome do cliente<input id="cliente"></label>
+<label>Serviços e valores (R$)</label>
+<div id="itens"></div>
+<button id="mais" type="button">Adicionar item</button>
+<label>Sua chave Pix (opcional)<input id="pix"></label>
+</section>
+
+<section>
+<div id="previa"></div>
+<div id="total"></div>
+<footer>Feito no FechouOrça</footer>
+</section>
+
+<div class="sem-print">
+<button class="principal" id="zap">Enviar pelo WhatsApp</button>
+<button class="principal" id="pdf">Salvar em PDF</button>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const real = n => n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+// aceita "1.500,50", "1500,50", "1500.50" e "1.500"
+function numero(t){
+  t = t.replace(/[^\d.,]/g,'');
+  if (t.includes(',')) t = t.replace(/\./g,'').replace(',','.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g,'');
+  return parseFloat(t) || 0;
+}
+function novoItem(){
+  const d = document.createElement('div');
+  d.className = 'item';
+  d.innerHTML = '<input placeholder="Serviço" aria-label="Serviço"><input placeholder="Valor" aria-label="Valor" inputmode="decimal"><button type="button" aria-label="Remover item">×</button>';
+  d.querySelector('button').onclick = () => { d.remove(); atualizar(); };
+  $('itens').append(d);
+}
+function texto(){
+  let total = 0;
+  const linhas = [...document.querySelectorAll('.item')].map(d => {
+    const [s,v] = d.querySelectorAll('input');
+    if (!s.value && !v.value) return '';
+    total += numero(v.value);
+    return '• ' + (s.value || 'Serviço') + ': ' + real(numero(v.value));
+  }).filter(Boolean);
+  const corpo = [
+    'ORÇAMENTO - ' + new Date().toLocaleDateString('pt-BR'),
+    $('nome').value, $('fone').value,
+    $('cliente').value && 'Cliente: ' + $('cliente').value,
+    '', ...linhas,
+    $('pix').value && '\nPix: ' + $('pix').value
+  ].filter(x => x !== false && x !== undefined).join('\n');
+  return {corpo, total: 'Total: ' + real(total)};
+}
+function atualizar(){
+  const t = texto();
+  $('previa').textContent = t.corpo;
+  $('total').textContent = t.total;
+  try { localStorage.setItem('eu', JSON.stringify([$('nome').value,$('fone').value,$('pix').value])); } catch(e){}
+}
+try {
+  const s = JSON.parse(localStorage.getItem('eu'));
+  if (s) [$('nome').value,$('fone').value,$('pix').value] = s;
+} catch(e){}
+$('mais').onclick = novoItem;
+document.addEventListener('input', atualizar);
+$('zap').onclick = () => {
+  const t = texto();
+  const msg = t.corpo + '\n' + t.total + '\n\nFeito grátis em ' + location.origin;
+  location.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+};
+$('pdf').onclick = () => window.print();
+novoItem();
+atualizar();
+</script>
+</body>
+</html>
