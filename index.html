@@ -17,9 +17,11 @@ main{max-width:520px;margin:auto;padding:16px}
 h1{font-size:2rem;margin:8px 0 0}
 section{background:var(--papel);padding:16px;margin-top:16px;border-top:6px solid var(--tinta)}
 label{display:block;margin-top:10px;font-weight:600}
-input{width:100%;padding:10px;font:inherit;color:inherit;border:0;border-bottom:2px solid #9aabd6;background:#f5f7fd}
+input,select{width:100%;padding:10px;font:inherit;color:inherit;border:0;border-bottom:2px solid #9aabd6;background:#f5f7fd}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 100px 44px;gap:6px;margin-top:8px}
+.desc{display:grid;grid-template-columns:90px minmax(0,1fr);gap:6px}
 button{font:inherit;font-weight:700;padding:12px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
+#mais{margin-top:8px}
 .principal{width:100%;margin-top:10px;background:var(--marca)}
 #previa{overflow-wrap:anywhere}
 .titulo,.linha{display:flex;justify-content:space-between;gap:12px}
@@ -30,9 +32,8 @@ button{font:inherit;font-weight:700;padding:12px;border:2px solid var(--tinta);b
 .linha{padding:8px 0;border-bottom:1px solid #dfe6f5}
 .linha span+span{white-space:nowrap}
 .cab{margin-top:14px;font-weight:700;border-bottom:2px solid}
-#total{margin:12px 0}
+#total{margin:12px 0;font-size:1.6rem;font-weight:800;text-align:right}
 #pagar{background:#f5f7fd;padding:0 10px;font-weight:600;overflow-wrap:anywhere}
-#total{font-size:1.6rem;font-weight:800;text-align:right}
 footer{font-size:.85rem;margin-top:12px}
 @media screen and (min-width:800px){
 main{max-width:1000px;padding:32px;display:grid;grid-template-columns:1.2fr 1fr;gap:0 24px;align-items:start}
@@ -53,6 +54,11 @@ header{grid-column:1/-1}
 <label>Serviços e valores (R$)</label>
 <div id="itens"></div>
 <button id="mais" type="button">Adicionar item</button>
+<label for="desconto">Desconto (opcional)</label>
+<div class="desc">
+<select id="tipo" aria-label="Tipo de desconto"><option value="%">%</option><option value="R$">R$</option></select>
+<input id="desconto" inputmode="decimal" placeholder="Ex.: 10">
+</div>
 <label>Sua chave Pix (opcional)<input id="pix"></label>
 </section>
 
@@ -81,17 +87,18 @@ function numero(t){
   else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g,'');
   return parseFloat(t) || 0;
 }
+// os dígitos entram como centavos: 2580 vira 25,80
+function centavos(campo){
+  const n = Number(campo.value.replace(/\D/g,'').slice(0,11));
+  campo.value = n ? (n/100).toLocaleString('pt-BR',{minimumFractionDigits:2}) : '';
+}
 function novoItem(){
   const d = document.createElement('div');
   d.className = 'item';
   d.innerHTML = '<input placeholder="Serviço" aria-label="Serviço"><input placeholder="0,00" aria-label="Valor" inputmode="numeric"><button type="button" aria-label="Remover item">×</button>';
   d.querySelector('button').onclick = () => { d.remove(); atualizar(); };
   const valor = d.querySelectorAll('input')[1];
-  // os dígitos entram como centavos: 2580 vira 25,80
-  valor.oninput = () => {
-    const n = Number(valor.value.replace(/\D/g,'').slice(0,11));
-    valor.value = n ? (n/100).toLocaleString('pt-BR',{minimumFractionDigits:2}) : '';
-  };
+  valor.oninput = () => centavos(valor);
   $('itens').append(d);
 }
 function fone(t){
@@ -103,7 +110,13 @@ function dados(){
     const [s,v] = d.querySelectorAll('input');
     return (s.value || v.value) && [s.value || 'Serviço', numero(v.value)];
   }).filter(Boolean);
-  return {itens, total: real(itens.reduce((t,i) => t + i[1], 0)),
+  // contas em centavos, pra não dar erro de arredondamento
+  const sub = itens.reduce((t,i) => t + Math.round(i[1]*100), 0);
+  const porcento = $('tipo').value === '%';
+  const d = numero($('desconto').value);
+  const desc = Math.min(sub, Math.round(porcento ? sub * Math.min(d,100) / 100 : d * 100));
+  const rotulo = porcento ? 'Desconto (' + Math.min(d,100).toLocaleString('pt-BR') + '%)' : 'Desconto';
+  return {itens, sub: real(sub/100), desc, rotulo, valorDesc: '- ' + real(desc/100), total: real((sub - desc)/100),
     nome: $('nome').value, fone: fone($('fone').value), cliente: $('cliente').value,
     pix: $('pix').value, data: new Date().toLocaleDateString('pt-BR')};
 }
@@ -123,6 +136,10 @@ function atualizar(){
   linha(p, 'linha cab', 'Item', 'Valor');
   o.itens.forEach(i => linha(p, 'linha', i[0], real(i[1])));
   if (!o.itens.length) linha(p, 'linha', 'Nenhum item ainda', '');
+  if (o.desc) {
+    linha(p, 'linha', 'Subtotal', o.sub);
+    linha(p, 'linha', o.rotulo, o.valorDesc);
+  }
   $('total').textContent = 'Total: ' + o.total;
   $('pagar').textContent = o.pix ? 'Chave Pix: ' + o.pix : '';
   try { localStorage.setItem('eu', JSON.stringify([$('nome').value,$('fone').value,$('pix').value])); } catch(e){}
@@ -132,6 +149,12 @@ try {
   if (s) [$('nome').value,$('fone').value,$('pix').value] = s;
 } catch(e){}
 $('mais').onclick = novoItem;
+$('desconto').oninput = () => { if ($('tipo').value === 'R$') centavos($('desconto')); };
+$('tipo').onchange = () => {
+  $('desconto').value = '';
+  $('desconto').placeholder = $('tipo').value === '%' ? 'Ex.: 10' : '0,00';
+  atualizar();
+};
 document.addEventListener('input', atualizar);
 $('zap').onclick = () => {
   const o = dados();
@@ -140,6 +163,8 @@ $('zap').onclick = () => {
     o.nome && '*' + o.nome + '*', o.fone,
     o.cliente && '\nCliente: ' + o.cliente,
     '\n*Itens*', ...o.itens.map(i => '• ' + i[0] + ': ' + real(i[1])),
+    o.desc && '\nSubtotal: ' + o.sub,
+    o.desc && o.rotulo + ': ' + o.valorDesc,
     '\n*TOTAL: ' + o.total + '*',
     o.pix && '\nChave Pix: ' + o.pix,
     '\n_Feito grátis em ' + location.origin + '_'
@@ -150,6 +175,7 @@ $('pdf').onclick = () => window.print();
 $('novo').onclick = () => {
   if (!confirm('Apagar o cliente e os itens?')) return;
   $('cliente').value = '';
+  $('desconto').value = '';
   $('itens').textContent = '';
   novoItem();
   atualizar();
