@@ -19,6 +19,11 @@ section{background:var(--papel);padding:16px;margin-top:16px;border-top:6px soli
 label{display:block;margin-top:10px;font-weight:600}
 input,select{width:100%;padding:10px;font:inherit;color:inherit;border:0;border-bottom:2px solid #9aabd6;background:#f5f7fd}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 100px 44px;gap:6px;margin-top:8px}
+.dsc{display:none}
+.por-item .dsc{display:block}
+.por-item .item{grid-template-columns:minmax(0,1fr) 90px 64px 44px}
+.marcar{font-weight:400}
+.marcar input{width:auto;margin-right:8px}
 .desc{display:grid;grid-template-columns:90px minmax(0,1fr);gap:6px}
 button{font:inherit;font-weight:700;padding:12px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
 #mais{margin-top:8px}
@@ -52,9 +57,10 @@ header{grid-column:1/-1}
 <label>Seu telefone<input id="fone" type="tel"></label>
 <label>Nome do cliente<input id="cliente"></label>
 <label>Serviços e valores (R$)</label>
+<label class="marcar"><input type="checkbox" id="porItem">Dar desconto em itens separados (%)</label>
 <div id="itens"></div>
 <button id="mais" type="button">Adicionar item</button>
-<label for="desconto">Desconto (opcional)</label>
+<label for="desconto">Desconto no total (opcional)</label>
 <div class="desc">
 <select id="tipo" aria-label="Tipo de desconto"><option value="%">%</option><option value="R$">R$</option></select>
 <input id="desconto" inputmode="decimal" placeholder="Ex.: 10">
@@ -95,7 +101,7 @@ function centavos(campo){
 function novoItem(){
   const d = document.createElement('div');
   d.className = 'item';
-  d.innerHTML = '<input placeholder="Serviço" aria-label="Serviço"><input placeholder="0,00" aria-label="Valor" inputmode="numeric"><button type="button" aria-label="Remover item">×</button>';
+  d.innerHTML = '<input placeholder="Serviço" aria-label="Serviço"><input placeholder="0,00" aria-label="Valor" inputmode="numeric"><input class="dsc" placeholder="%" aria-label="Desconto do item em %" inputmode="decimal"><button type="button" aria-label="Remover item">×</button>';
   d.querySelector('button').onclick = () => { d.remove(); atualizar(); };
   const valor = d.querySelectorAll('input')[1];
   valor.oninput = () => centavos(valor);
@@ -107,8 +113,12 @@ function fone(t){
 }
 function dados(){
   const itens = [...document.querySelectorAll('.item')].map(d => {
-    const [s,v] = d.querySelectorAll('input');
-    return (s.value || v.value) && [s.value || 'Serviço', numero(v.value)];
+    const [s,v,dsc] = d.querySelectorAll('input');
+    const pc = $('porItem').checked ? Math.min(numero(dsc.value),100) : 0;
+    const cheio = Math.round(numero(v.value)*100);
+    const valor = (cheio - Math.round(cheio*pc/100)) / 100;
+    const nome = (s.value || 'Serviço') + (pc ? ' (' + pc.toLocaleString('pt-BR') + '% de desconto)' : '');
+    return (s.value || v.value) && [nome, valor];
   }).filter(Boolean);
   // contas em centavos, pra não dar erro de arredondamento
   const sub = itens.reduce((t,i) => t + Math.round(i[1]*100), 0);
@@ -149,6 +159,12 @@ try {
   if (s) [$('nome').value,$('fone').value,$('pix').value] = s;
 } catch(e){}
 $('mais').onclick = novoItem;
+$('porItem').onchange = () => {
+  $('itens').classList.toggle('por-item', $('porItem').checked);
+  atualizar();
+};
+// o navegador pode lembrar a caixa marcada ao recarregar
+$('porItem').checked = false;
 $('desconto').oninput = () => { if ($('tipo').value === 'R$') centavos($('desconto')); };
 $('tipo').onchange = () => {
   $('desconto').value = '';
