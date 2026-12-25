@@ -21,7 +21,17 @@ input{width:100%;padding:10px;font:inherit;color:inherit;border:0;border-bottom:
 .item{display:grid;grid-template-columns:minmax(0,1fr) 100px 44px;gap:6px;margin-top:8px}
 button{font:inherit;font-weight:700;padding:12px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
 .principal{width:100%;margin-top:10px;background:var(--marca)}
-#previa{white-space:pre-wrap;overflow-wrap:anywhere}
+#previa{overflow-wrap:anywhere}
+.titulo,.linha{display:flex;justify-content:space-between;gap:12px}
+.titulo{font-size:1.3rem;font-weight:800;border-bottom:2px solid;padding-bottom:8px;margin-bottom:10px}
+.titulo span+span{font-size:1rem;font-weight:400}
+.empresa{font-size:1.15rem;font-weight:700}
+.bloco{margin-top:12px}
+.linha{padding:8px 0;border-bottom:1px solid #dfe6f5}
+.linha span+span{white-space:nowrap}
+.cab{margin-top:14px;font-weight:700;border-bottom:2px solid}
+#total{margin:12px 0}
+#pagar{background:#f5f7fd;padding:0 10px;font-weight:600;overflow-wrap:anywhere}
 #total{font-size:1.6rem;font-weight:800;text-align:right}
 footer{font-size:.85rem;margin-top:12px}
 @media screen and (min-width:800px){
@@ -50,6 +60,7 @@ header{grid-column:1/-1}
 <section>
 <div id="previa"></div>
 <div id="total"></div>
+<div id="pagar"></div>
 <footer>Feito no FechouOrça</footer>
 </section>
 
@@ -76,27 +87,37 @@ function novoItem(){
   d.querySelector('button').onclick = () => { d.remove(); atualizar(); };
   $('itens').append(d);
 }
-function texto(){
-  let total = 0;
-  const linhas = [...document.querySelectorAll('.item')].map(d => {
+function fone(t){
+  const d = t.replace(/\D/g,'');
+  return /^\d{10,11}$/.test(d) ? '(' + d.slice(0,2) + ') ' + d.slice(2,-4) + '-' + d.slice(-4) : t;
+}
+function dados(){
+  const itens = [...document.querySelectorAll('.item')].map(d => {
     const [s,v] = d.querySelectorAll('input');
-    if (!s.value && !v.value) return '';
-    total += numero(v.value);
-    return '• ' + (s.value || 'Serviço') + ': ' + real(numero(v.value));
+    return (s.value || v.value) && [s.value || 'Serviço', numero(v.value)];
   }).filter(Boolean);
-  const corpo = [
-    'ORÇAMENTO - ' + new Date().toLocaleDateString('pt-BR'),
-    $('nome').value, $('fone').value,
-    $('cliente').value && 'Cliente: ' + $('cliente').value,
-    '', ...linhas,
-    $('pix').value && '\nPix: ' + $('pix').value
-  ].filter(x => x !== false && x !== undefined).join('\n');
-  return {corpo, total: 'Total: ' + real(total)};
+  return {itens, total: real(itens.reduce((t,i) => t + i[1], 0)),
+    nome: $('nome').value, fone: fone($('fone').value), cliente: $('cliente').value,
+    pix: $('pix').value, data: new Date().toLocaleDateString('pt-BR')};
+}
+function linha(pai, classe, ...partes){
+  const d = document.createElement('div');
+  d.className = classe;
+  partes.forEach(p => { const e = document.createElement('span'); e.textContent = p; d.append(e); });
+  pai.append(d);
 }
 function atualizar(){
-  const t = texto();
-  $('previa').textContent = t.corpo;
-  $('total').textContent = t.total;
+  const o = dados(), p = $('previa');
+  p.textContent = '';
+  linha(p, 'titulo', 'Orçamento', o.data);
+  linha(p, 'empresa', o.nome || 'Seu nome ou negócio');
+  if (o.fone) linha(p, '', o.fone);
+  if (o.cliente) linha(p, 'bloco', 'Cliente: ' + o.cliente);
+  linha(p, 'linha cab', 'Item', 'Valor');
+  o.itens.forEach(i => linha(p, 'linha', i[0], real(i[1])));
+  if (!o.itens.length) linha(p, 'linha', 'Nenhum item ainda', '');
+  $('total').textContent = 'Total: ' + o.total;
+  $('pagar').textContent = o.pix ? 'Chave Pix: ' + o.pix : '';
   try { localStorage.setItem('eu', JSON.stringify([$('nome').value,$('fone').value,$('pix').value])); } catch(e){}
 }
 try {
@@ -106,8 +127,16 @@ try {
 $('mais').onclick = novoItem;
 document.addEventListener('input', atualizar);
 $('zap').onclick = () => {
-  const t = texto();
-  const msg = t.corpo + '\n' + t.total + '\n\nFeito grátis em ' + location.origin;
+  const o = dados();
+  const msg = [
+    '*ORÇAMENTO* - ' + o.data,
+    o.nome && '*' + o.nome + '*', o.fone,
+    o.cliente && '\nCliente: ' + o.cliente,
+    '\n*Itens*', ...o.itens.map(i => '• ' + i[0] + ': ' + real(i[1])),
+    '\n*TOTAL: ' + o.total + '*',
+    o.pix && '\nChave Pix: ' + o.pix,
+    '\n_Feito grátis em ' + location.origin + '_'
+  ].filter(Boolean).join('\n');
   location.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
 };
 $('pdf').onclick = () => window.print();
